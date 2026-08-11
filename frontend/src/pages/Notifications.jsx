@@ -17,14 +17,37 @@ export default function Notifications() {
   }
 
   useEffect(() => {
+    // Initial fetch
     load()
-    // Poll every 10 seconds for real-time donor/inventory/forecast alerts
+
+    // --- Live Stream Setup (SSE Example) ---
+    // Replace URL with your backend SSE/WebSocket endpoint (e.g., '/api/notifications/stream')
+    const eventSource = new EventSource('/api/notifications/stream')
+
+    eventSource.onmessage = (event) => {
+      try {
+        const newAlert = JSON.parse(event.data)
+        setNotifications((prev) => [newAlert, ...prev])
+      } catch (err) {
+        console.error('Error parsing live notification stream:', err)
+      }
+    }
+
+    eventSource.onerror = () => {
+      // Fallback polling every 10 seconds if real-time stream disconnects
+      console.warn('Live stream disconnected. Falling back to polling.')
+    }
+
     const interval = setInterval(load, 10000)
-    return () => clearInterval(interval)
+
+    return () => {
+      eventSource.close()
+      clearInterval(interval)
+    }
   }, [])
 
   const handleRead = async (id) => {
-    // Optimistic UI update so the button hides immediately
+    // Optimistic UI update
     setNotifications((prev) =>
       prev.map((n) => (n.id === id || n._id === id ? { ...n, read: true } : n))
     )
@@ -36,51 +59,94 @@ export default function Notifications() {
     }
   }
 
-  // Helper to categorize types coming from Donor, Inventory, or Forecast services
+  // Categorize alerts based on updated requirements
   const getCategoryStyle = (item) => {
     const text = (
       item.category ||
       item.type ||
       item.title ||
+      item.message ||
       ''
     ).toLowerCase()
 
-    if (text.includes('critical') || text.includes('emergency') || text.includes('urgent') || text.includes('shortage')) {
+    // 1. Emergency Blood Shortage Alerts
+    if (
+      text.includes('shortage') ||
+      text.includes('critical') ||
+      text.includes('emergency') ||
+      text.includes('urgent blood') ||
+      text.includes('depleted')
+    ) {
       return {
         bg: '#fef2f2',
         border: '#ef4444',
         tagBg: '#fee2e2',
         tagText: '#dc2626',
-        label: 'EMERGENCY / CRITICAL',
+        label: 'EMERGENCY SHORTAGE',
       }
     }
-    if (text.includes('inventory') || text.includes('stock')) {
-      return {
-        bg: '#f0f9ff',
-        border: '#0284c7',
-        tagBg: '#e0f2fe',
-        tagText: '#0369a1',
-        label: 'INVENTORY ALERT',
-      }
-    }
-    if (text.includes('donor') || text.includes('registration')) {
+
+    // 2. New Blood Request Notifications
+    if (
+      text.includes('request') ||
+      text.includes('requested') ||
+      text.includes('new order') ||
+      text.includes('blood needed')
+    ) {
       return {
         bg: '#f0fdf4',
         border: '#16a34a',
         tagBg: '#dcfce7',
         tagText: '#15803d',
-        label: 'DONOR EVENT',
+        label: 'NEW BLOOD REQUEST',
       }
     }
 
+    // 3. Inventory Update Notifications
+    if (
+      text.includes('inventory') ||
+      text.includes('stock') ||
+      text.includes('units added') ||
+      text.includes('replenished') ||
+      text.includes('restocked')
+    ) {
+      return {
+        bg: '#fffbeb',
+        border: '#f59e0b',
+        tagBg: '#fef3c7',
+        tagText: '#b45309',
+        label: 'INVENTORY UPDATE',
+      }
+    }
+
+    // 4. System Announcements
+    if (
+      text.includes('system') ||
+      text.includes('announcement') ||
+      text.includes('maintenance') ||
+      text.includes('update') ||
+      text.includes('notice')
+    ) {
+      return {
+        bg: '#f0f9ff',
+        border: '#0284c7',
+        tagBg: '#e0f2fe',
+        tagText: '#0369a1',
+        label: 'SYSTEM ANNOUNCEMENT',
+      }
+    }
+
+    // Default Fallback Alert
     return {
       bg: '#f8fafc',
       border: '#64748b',
       tagBg: '#f1f5f9',
       tagText: '#475569',
-      label: 'SYSTEM',
+      label: 'GENERAL ALERT',
     }
   }
+
+  const unreadCount = notifications.filter((n) => !n.read).length
 
   return (
     <div style={{ maxWidth: '800px', margin: '0 auto', padding: '24px 16px' }}>
@@ -88,7 +154,7 @@ export default function Notifications() {
         <h2 style={{ margin: 0, fontSize: '22px', fontWeight: '700', color: '#0f172a' }}>
           Live Notifications
         </h2>
-        {notifications.filter((n) => !n.read).length > 0 && (
+        {unreadCount > 0 && (
           <span
             style={{
               backgroundColor: '#fee2e2',
@@ -100,7 +166,7 @@ export default function Notifications() {
               border: '1px solid #fecaca',
             }}
           >
-            {notifications.filter((n) => !n.read).length} Unread Alerts
+            {unreadCount} Unread Alert{unreadCount > 1 ? 's' : ''}
           </span>
         )}
       </div>

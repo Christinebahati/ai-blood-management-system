@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import ForecastChart from '../components/ForecastChart.jsx'
 import { getForecast } from '../services/forecastService.js'
 
@@ -12,17 +12,26 @@ export default function Forecast() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  const handleForecast = async (e) => {
-    e.preventDefault()
+  // Centralized forecast request handler
+  const executeForecast = async (type, days, stock) => {
     setLoading(true)
     setError('')
 
     try {
       const data = await getForecast({
-        bloodType,
-        daysAhead: Number(daysAhead),
+        bloodType: type,
+        daysAhead: Number(days),
+        currentStock: Number(stock),
       })
-      setResult(data)
+
+      // Spread into a fresh object/array reference so React & Recharts detect state mutation
+      if (Array.isArray(data)) {
+        setResult([...data])
+      } else if (data && typeof data === 'object') {
+        setResult({ ...data })
+      } else {
+        setResult(null)
+      }
     } catch (err) {
       setError('Unable to connect to AI Forecast Service.')
       console.error(err)
@@ -31,10 +40,30 @@ export default function Forecast() {
     }
   }
 
-  const predictedDemand =
-    result?.forecast?.reduce((sum, item) => sum + (item.predicted || 0), 0) || 0
+  // Run initial forecast on component mount
+  useEffect(() => {
+    executeForecast(bloodType, daysAhead, currentStock)
+  }, [])
 
-  const shortage = Math.max(predictedDemand - Number(currentStock), 0)
+  // Form submit handler
+  const handleForecast = (e) => {
+    if (e) e.preventDefault()
+    executeForecast(bloodType, daysAhead, currentStock)
+  }
+
+  // Derive forecast array safely across varying backend response keys
+  const forecastArray = Array.isArray(result)
+    ? result
+    : result?.forecast || result?.data || result?.predictions || []
+
+  // Calculate predicted demand total safely from numbers
+  const predictedDemand = forecastArray.reduce((sum, item) => {
+    const val = Number(item.predicted ?? item.predictedDemand ?? item.forecast ?? item.value ?? 0)
+    return sum + (isNaN(val) ? 0 : val)
+  }, 0)
+
+  const parsedStock = Number(currentStock) || 0
+  const shortage = Math.max(predictedDemand - parsedStock, 0)
 
   const riskLevel =
     shortage > 50 ? 'HIGH' : shortage > 20 ? 'MEDIUM' : 'LOW'
@@ -190,7 +219,7 @@ export default function Forecast() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '24px' }}>
         <div className="card" style={{ backgroundColor: '#ffffff', padding: '20px', borderRadius: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)' }}>
           <span style={{ fontSize: '12px', fontWeight: '600', color: '#94a3b8', textTransform: 'uppercase' }}>Current Stock</span>
-          <h1 style={{ fontSize: '32px', fontWeight: '700', margin: '8px 0 4px 0', color: '#0f172a' }}>{currentStock}</h1>
+          <h1 style={{ fontSize: '32px', fontWeight: '700', margin: '8px 0 4px 0', color: '#0f172a' }}>{parsedStock}</h1>
           <small style={{ color: '#64748b' }}>Units Available</small>
         </div>
 
@@ -217,8 +246,13 @@ export default function Forecast() {
         </div>
       </div>
 
-      {/* SHARED RECHARTS COMPONENT */}
-      <ForecastChart result={result} bloodType={bloodType} />
+      {/* FORECAST CHART COMPONENT WITH PASSED CURRENT STOCK */}
+      <ForecastChart 
+        result={result} 
+        bloodType={bloodType} 
+        currentStock={currentStock} 
+        loading={loading} 
+      />
 
       {/* DECISION SUPPORT & RISK TABLES */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px' }}>
@@ -271,7 +305,7 @@ export default function Forecast() {
               <tbody>
                 <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
                   <td style={{ padding: '12px 8px', fontWeight: '700' }}>{bloodType}</td>
-                  <td style={{ padding: '12px 8px' }}>{currentStock}</td>
+                  <td style={{ padding: '12px 8px' }}>{parsedStock}</td>
                   <td style={{ padding: '12px 8px' }}>{predictedDemand}</td>
                   <td style={{ padding: '12px 8px' }}>{shortage}</td>
                   <td style={{ padding: '12px 8px' }}>

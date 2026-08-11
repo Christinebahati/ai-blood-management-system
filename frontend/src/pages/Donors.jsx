@@ -7,6 +7,7 @@ import {
 } from '../services/donorService.js'
 
 const bloodTypes = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
+const genderOptions = ['Male', 'Female', 'Other']
 
 export default function Donors() {
   const [donors, setDonors] = useState([])
@@ -16,6 +17,8 @@ export default function Donors() {
   const [form, setForm] = useState({
     name: '',
     bloodType: 'O+',
+    gender: 'Male',
+    county: '',
     phone: '',
     email: '',
     status: 'Eligible',
@@ -52,9 +55,14 @@ export default function Donors() {
     setSaving(true)
 
     try {
+      // Enforce a 3-second registration processing delay
+      await new Promise((resolve) => setTimeout(resolve, 3000))
+
       const newDonorPayload = {
         name: form.name.trim(),
         bloodType: form.bloodType,
+        gender: form.gender,
+        county: form.county.trim() || 'N/A',
         phone: form.phone.trim(),
         email: form.email.trim() || 'N/A',
         status: form.status,
@@ -73,6 +81,8 @@ export default function Donors() {
       setForm({
         name: '',
         bloodType: 'O+',
+        gender: 'Male',
+        county: '',
         phone: '',
         email: '',
         status: 'Eligible',
@@ -464,6 +474,43 @@ export default function Donors() {
                 letterSpacing: '0.04em',
               }}
             >
+              Gender
+            </label>
+            <select
+              value={form.gender}
+              onChange={(e) => setForm({ ...form, gender: e.target.value })}
+              style={{
+                width: '100%',
+                padding: '11px 14px',
+                borderRadius: '10px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#f8fafc',
+                fontSize: '14px',
+                fontWeight: '600',
+                outline: 'none',
+                color: '#0f172a',
+              }}
+            >
+              {genderOptions.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              style={{
+                display: 'block',
+                fontSize: '12px',
+                fontWeight: '700',
+                color: '#475569',
+                marginBottom: '8px',
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em',
+              }}
+            >
               Blood Group
             </label>
             <select
@@ -487,6 +534,40 @@ export default function Donors() {
                 </option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label
+              style={{
+                display: 'block',
+                fontSize: '12px',
+                fontWeight: '700',
+                color: '#475569',
+                marginBottom: '8px',
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em',
+              }}
+            >
+              County
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. Nakuru"
+              value={form.county}
+              onChange={(e) => setForm({ ...form, county: e.target.value })}
+              style={{
+                width: '100%',
+                padding: '11px 14px',
+                borderRadius: '10px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#f8fafc',
+                fontSize: '14px',
+                fontWeight: '500',
+                outline: 'none',
+                color: '#0f172a',
+                boxSizing: 'border-box',
+              }}
+            />
           </div>
 
           <div>
@@ -575,7 +656,7 @@ export default function Donors() {
               boxShadow: '0 2px 8px rgba(37, 99, 235, 0.2)',
             }}
           >
-            {saving ? 'Registering...' : 'Register Donor'}
+            {saving ? 'Registering (3s)...' : 'Register Donor'}
           </button>
         </form>
       </div>
@@ -684,7 +765,27 @@ export default function Donors() {
                       letterSpacing: '0.05em',
                     }}
                   >
+                    Gender
+                  </th>
+                  <th
+                    style={{
+                      padding: '12px 12px',
+                      fontSize: '12px',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.05em',
+                    }}
+                  >
                     Blood Group
+                  </th>
+                  <th
+                    style={{
+                      padding: '12px 12px',
+                      fontSize: '12px',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.05em',
+                    }}
+                  >
+                    County
                   </th>
                   <th
                     style={{
@@ -724,7 +825,7 @@ export default function Donors() {
                 {donors.length === 0 ? (
                   <tr>
                     <td
-                      colSpan="5"
+                      colSpan="7"
                       style={{
                         padding: '32px 12px',
                         textAlign: 'center',
@@ -736,7 +837,8 @@ export default function Donors() {
                   </tr>
                 ) : (
                   donors.map((item) => {
-                    const isEligible = (item.status || 'Eligible') === 'Eligible'
+                    const isEligible =
+                      (item.status || 'Eligible') === 'Eligible'
                     return (
                       <tr
                         key={item.id}
@@ -754,6 +856,10 @@ export default function Donors() {
                           </span>
                         </td>
 
+                        <td style={{ padding: '16px 12px', color: '#475569' }}>
+                          {item.gender || 'N/A'}
+                        </td>
+
                         <td style={{ padding: '16px 12px' }}>
                           <span
                             style={{
@@ -767,6 +873,10 @@ export default function Donors() {
                           >
                             {item.bloodType}
                           </span>
+                        </td>
+
+                        <td style={{ padding: '16px 12px', color: '#475569' }}>
+                          {item.county || 'N/A'}
                         </td>
 
                         <td style={{ padding: '16px 12px', color: '#475569' }}>

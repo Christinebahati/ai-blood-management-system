@@ -1,4 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { 
+  subscribeToBookings, 
+  createBooking, 
+  updateBookingStatus 
+} from '../services/bookingService';
 
 export default function Booking() {
   const [formData, setFormData] = useState({
@@ -11,54 +16,70 @@ export default function Booking() {
 
   const [appointments, setAppointments] = useState([]);
   const [successMsg, setSuccessMsg] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  // Subscribe to live Firebase updates on mount
+  useEffect(() => {
+    const unsubscribe = subscribeToBookings(
+      (data) => {
+        setAppointments(data);
+        setLoading(false);
+      },
+      (error) => {
+        console.error('Failed to sync bookings:', error);
+        setLoading(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, []);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.name || !formData.phone || !formData.date || !formData.time) {
       alert('Please fill in all required fields.');
       return;
     }
 
-    const newBooking = {
-      id: Date.now(),
-      ...formData,
-      status: 'Pending' // Initial state set to Pending until reviewed
-    };
+    try {
+      await createBooking(formData);
+      setSuccessMsg(`Appointment requested for ${formData.name}!`);
 
-    setAppointments([newBooking, ...appointments]);
-    setSuccessMsg(`Appointment requested for ${formData.name}!`);
+      setFormData({
+        name: '',
+        phone: '',
+        bloodType: 'O+',
+        date: '',
+        time: ''
+      });
 
-    // Reset form
-    setFormData({
-      name: '',
-      phone: '',
-      bloodType: 'O+',
-      date: '',
-      time: ''
-    });
-
-    setTimeout(() => setSuccessMsg(''), 4000);
+      setTimeout(() => setSuccessMsg(''), 4000);
+    } catch (err) {
+      console.error('Error saving booking:', err);
+      alert('Failed to save booking. Please try again.');
+    }
   };
 
-  // Handler to Confirm an appointment
-  const handleConfirm = (id) => {
-    setAppointments(prev =>
-      prev.map(apt => apt.id === id ? { ...apt, status: 'Confirmed' } : apt)
-    );
+  const handleConfirm = async (id) => {
+    try {
+      await updateBookingStatus(id, 'Confirmed');
+    } catch (err) {
+      console.error('Failed to confirm appointment:', err);
+    }
   };
 
-  // Handler to Reject an appointment (e.g. when full)
-  const handleReject = (id) => {
-    setAppointments(prev =>
-      prev.map(apt => apt.id === id ? { ...apt, status: 'Rejected' } : apt)
-    );
+  const handleReject = async (id) => {
+    try {
+      await updateBookingStatus(id, 'Rejected');
+    } catch (err) {
+      console.error('Failed to reject appointment:', err);
+    }
   };
 
-  // Helper to render color badges according to status
   const getStatusBadge = (status) => {
     switch (status) {
       case 'Confirmed':
@@ -66,7 +87,7 @@ export default function Booking() {
       case 'Rejected':
         return { bg: '#FDE8E8', color: '#9B1C1C' };
       default:
-        return { bg: '#FEF08A', color: '#713F12' }; // Pending
+        return { bg: '#FEF08A', color: '#713F12' };
     }
   };
 
@@ -93,7 +114,7 @@ export default function Booking() {
         </div>
       )}
 
-      {/* --- BOOKING FORM CARD --- */}
+      {/* BOOKING FORM CARD */}
       <div style={{
         background: '#ffffff',
         padding: '24px',
@@ -239,7 +260,7 @@ export default function Booking() {
         </form>
       </div>
 
-      {/* --- BOOKED APPOINTMENTS TABLE --- */}
+      {/* BOOKED APPOINTMENTS TABLE */}
       <div style={{
         background: '#ffffff',
         padding: '24px',
@@ -251,7 +272,9 @@ export default function Booking() {
           Recent Bookings ({appointments.length})
         </h3>
 
-        {appointments.length === 0 ? (
+        {loading ? (
+          <p style={{ color: '#6B7280' }}>Loading database records...</p>
+        ) : appointments.length === 0 ? (
           <p style={{ color: '#9CA3AF', fontStyle: 'italic' }}>No bookings found.</p>
         ) : (
           <div style={{ overflowX: 'auto' }}>

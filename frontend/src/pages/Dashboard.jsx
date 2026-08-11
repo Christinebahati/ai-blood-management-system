@@ -8,9 +8,11 @@ import {
   subscribeToRequests 
 } from '../services/inventoryService.js';
 
+// Import notification service
+import { createNotification } from '../services/notificationService';
+
 import DashboardCards from '../components/DashboardCards.jsx';
 import BloodInventoryChart from '../components/BloodInventoryChart.jsx';
-import ForecastChart from '../components/ForecastChart.jsx';
 import NotificationPanel from '../components/NotificationPanel.jsx';
 
 function Dashboard() {
@@ -29,6 +31,15 @@ function Dashboard() {
 
   // Track stream readiness to prevent KPI flash/flicker
   const streamsLoaded = useRef({ inventory: false, donors: false, requests: false });
+
+  // Single-run effect to log dynamic test notifications
+  useEffect(() => {
+    createNotification({
+      title: 'System Started',
+      message: 'Testing Firebase Notifications',
+      type: 'info',
+    });
+  }, []);
 
   useEffect(() => {
     let rawInventory = [];
@@ -201,7 +212,7 @@ function Dashboard() {
                 />
               </svg>
             </span>
-            <h1 style={styles.pageTitle}>Blood Inventory Intelligence</h1>
+            <h1 style={styles.pageTitle}>Blood dashboard Intelligence</h1>
             <span style={styles.liveIndicator}>● Live Sync</span>
           </div>
           <p style={styles.pageSubtitle}>
@@ -255,10 +266,7 @@ function Dashboard() {
         </div>
       </div>
 
-      {/* FORECAST CHART SECTION */}
-      <div style={{ ...styles.cardContainer, marginTop: '24px' }}>
-        <ForecastChart />
-      </div>
+  
 
       {/* INVENTORY TABLE */}
       <div style={{ ...styles.cardContainer, marginTop: '24px' }}>
@@ -545,5 +553,4 @@ const styles = {
   },
 };
 
-// Explicit default export guarantees compatibility with `import Dashboard from './pages/Dashboard'`
 export default Dashboard;

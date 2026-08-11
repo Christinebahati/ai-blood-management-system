@@ -1,9 +1,10 @@
 import {
   collection,
-  addDoc,
   getDocs,
   doc,
+  setDoc,
   updateDoc,
+  serverTimestamp,
 } from 'firebase/firestore'
 
 import { db } from '../firebase/config.js'
@@ -25,37 +26,40 @@ export async function getRequests() {
   }
 }
 
-// Create a new request
-export async function createRequest(request) {
-  try {
-    const payload = {
-      hospital: request.hospital,
-      bloodType: request.bloodType,
-      units: Number(request.units),
-      urgency: request.urgency,
-      status: 'pending',
-      createdAt: new Date().toISOString()
-    }
+// Create a new request instantly (Optimistic Submission)
+export function createRequest(request) {
+  // 1. Generate unique Firestore reference & ID synchronously (0ms delay)
+  const newDocRef = doc(requestsRef)
 
-    const docRef = await addDoc(requestsRef, payload)
-    return { id: docRef.id, ...payload }
-  } catch (error) {
-    console.error('Error creating request:', error)
-    throw error
+  const payload = {
+    hospital: request.hospital,
+    bloodType: request.bloodType,
+    units: Number(request.units),
+    urgency: request.urgency,
+    status: 'pending',
+    createdAt: new Date().toISOString(),
   }
+
+  // 2. Dispatch write to Firestore asynchronously in background
+  setDoc(newDocRef, payload).catch((error) => {
+    console.error('Error saving request to background database:', error)
+  })
+
+  // 3. Return the payload with the new ID immediately to the UI
+  return { id: newDocRef.id, ...payload }
 }
 
-// Update request status (approved / rejected)
-export async function updateRequestStatus(id, status) {
-  try {
-    const requestDoc = doc(db, 'requests', id)
+// Update request status (approved / rejected) non-blocking
+export function updateRequestStatus(id, status) {
+  const requestDoc = doc(db, 'requests', id)
 
-    return await updateDoc(requestDoc, {
-      status,
-      updatedAt: new Date().toISOString()
-    })
-  } catch (error) {
+  // Dispatch update in background without delaying UI transition
+  updateDoc(requestDoc, {
+    status,
+    updatedAt: new Date().toISOString(),
+  }).catch((error) => {
     console.error('Error updating request status:', error)
-    throw error
-  }
+  })
+
+  return { id, status }
 }

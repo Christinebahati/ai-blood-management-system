@@ -5,9 +5,6 @@ import os
 import uuid
 from datetime import datetime
 
-# Import Africa's Talking SDK (or swap with Twilio)
-import africastalking
-
 from model import predict_demand, BLOOD_TYPES
 
 app = Flask(__name__)
@@ -18,31 +15,6 @@ DATA_PATH = os.path.join(os.path.dirname(__file__), "blood_demand.csv")
 _bundle = None
 _history_df = None
 
-# =====================================
-# SMS GATEWAY CONFIGURATION
-# =====================================
-# Uses environment variables or defaults to Africa's Talking Sandbox
-AT_USERNAME = os.getenv("AT_USERNAME", "sandbox")
-AT_API_KEY = os.getenv("AT_API_KEY", "your_api_key_here")
-
-# Initialize Africa's Talking
-africastalking.initialize(AT_USERNAME, AT_API_KEY)
-sms_service = africastalking.SMS
-
-
-def send_sms_alert(phone_number, message):
-    """Sends an SMS alert directly to a recipient's phone number."""
-    if not phone_number:
-        return False, "No phone number provided"
-
-    try:
-        # Note: Phone number should be in international format (e.g., '+254712345678')
-        response = sms_service.send(message, [phone_number])
-        return True, response
-    except Exception as e:
-        print(f"[SMS ERROR] Dispatch failed: {str(e)}")
-        return False, str(e)
-
 
 # =====================================
 # IN-MEMORY NOTIFICATION STORE
@@ -50,11 +22,9 @@ def send_sms_alert(phone_number, message):
 NOTIFICATIONS = [
     {
         "id": "1",
-        "title": "System Initialized: Live AI Blood Demand Monitoring & SMS Dispatch Active",
+        "title": "System Initialized: Live AI Blood Demand Monitoring Active",
         "category": "SYSTEM",
         "type": "info",
-        "phone_number": None,
-        "sms_sent": False,
         "read": False,
         "time": "Just now",
         "created_at": datetime.utcnow().isoformat()
@@ -62,25 +32,15 @@ NOTIFICATIONS = [
 ]
 
 
-def add_notification(title, category="FORECAST", notif_type="info", phone_number=None):
+def add_notification(title, category="FORECAST", notif_type="info"):
     """
-    Helper to inject live AI alerts into the feed AND dispatch an SMS
-    if a phone number is provided.
+    Helper to inject live AI alerts into the in-app notification feed.
     """
-    sms_success = False
-
-    # Send SMS if a phone number was supplied
-    if phone_number:
-        sms_body = f"[{category}] {title}"
-        sms_success, _ = send_sms_alert(phone_number, sms_body)
-
     new_notif = {
         "id": str(uuid.uuid4())[:8],
         "title": title,
         "category": category,  # 'INVENTORY', 'DONOR', 'FORECAST', 'EMERGENCY'
         "type": notif_type,     # 'critical', 'warning', 'info', 'success'
-        "phone_number": phone_number,
-        "sms_sent": sms_success,
         "read": False,
         "time": "Just now",
         "created_at": datetime.utcnow().isoformat()
@@ -139,7 +99,7 @@ def health():
 
 
 # =====================================
-# NOTIFICATION & SMS API ENDPOINTS
+# NOTIFICATION API ENDPOINTS
 # =====================================
 
 @app.route("/notifications", methods=["GET", "OPTIONS"])
@@ -167,7 +127,7 @@ def mark_read(notif_id):
 @app.route("/notifications/create", methods=["POST", "OPTIONS"])
 @app.route("/api/notifications", methods=["POST", "OPTIONS"])
 def create_notification():
-    """Allows external services or frontend to trigger in-app & optional SMS notifications."""
+    """Allows external services or frontend to trigger in-app notifications."""
     if request.method == "OPTIONS":
         return jsonify({}), 200
 
@@ -175,7 +135,6 @@ def create_notification():
     title = payload.get("title") or payload.get("message")
     category = payload.get("category", "SYSTEM").upper()
     notif_type = payload.get("type", "info")
-    phone_number = payload.get("phone_number")
 
     if not title:
         return jsonify({"error": "title or message is required"}), 400
@@ -183,43 +142,13 @@ def create_notification():
     new_item = add_notification(
         title=title,
         category=category,
-        notif_type=notif_type,
-        phone_number=phone_number
+        notif_type=notif_type
     )
     return jsonify({"status": "created", "notification": new_item}), 201
 
 
-@app.route("/notifications/send-sms", methods=["POST", "OPTIONS"])
-@app.route("/api/notifications/send-sms", methods=["POST", "OPTIONS"])
-def send_manual_sms():
-    """Direct endpoint to send an SMS text message to a specific phone number."""
-    if request.method == "OPTIONS":
-        return jsonify({}), 200
-
-    payload = request.get_json(silent=True) or {}
-    phone_number = payload.get("phone_number")
-    message = payload.get("message")
-    category = payload.get("category", "DONOR ALERT").upper()
-
-    if not phone_number or not message:
-        return jsonify({"error": "phone_number and message are required"}), 400
-
-    new_item = add_notification(
-        title=message,
-        category=category,
-        notif_type="critical",
-        phone_number=phone_number
-    )
-
-    return jsonify({
-        "status": "success",
-        "sms_sent": new_item["sms_sent"],
-        "notification": new_item
-    }), 201
-
-
 # =====================================
-# FORECAST (With AI Automated Notifications & SMS)
+# FORECAST (With AI Automated Notifications)
 # =====================================
 
 @app.route("/predict", methods=["POST", "OPTIONS"])
@@ -230,7 +159,6 @@ def predict():
     payload = request.get_json(silent=True) or {}
     blood_type = payload.get("blood_type", "O+")
     days_ahead = int(payload.get("days_ahead", 7))
-    phone_number = payload.get("phone_number")  # Optional phone number for SMS alert
 
     if blood_type not in BLOOD_TYPES:
         return jsonify({"error": f"blood_type must be one of {BLOOD_TYPES}"}), 400
@@ -278,13 +206,12 @@ def predict():
 
         confidence = max(80, min(98, round(95 - (days_ahead * 0.3))))
 
-        # 🤖 AI AUTOMATED NOTIFICATION & SMS TRIGGER:
+        # 🤖 AI AUTOMATED NOTIFICATION TRIGGER:
         if total_predicted > 100:
             add_notification(
                 title=f"AI FORECAST ALERT: Surge predicted for {blood_type} ({total_predicted} units needed over {days_ahead} days)!",
                 category="FORECAST / SHORTAGE",
-                notif_type="critical",
-                phone_number=phone_number
+                notif_type="critical"
             )
 
         return jsonify({
@@ -301,7 +228,7 @@ def predict():
 
 
 # =====================================
-# AI INSIGHTS & RISK EVALUATION (With AI Auto Alerting & SMS)
+# AI INSIGHTS & RISK EVALUATION
 # =====================================
 
 @app.route("/insights", methods=["POST", "OPTIONS"])
@@ -313,7 +240,6 @@ def insights():
     blood_type = payload.get("blood_type", "O+")
     current_stock = int(payload.get("current_stock", 0))
     predicted_demand = int(payload.get("predicted_demand", 0))
-    phone_number = payload.get("phone_number")  # Optional phone number for SMS alert
 
     shortage = max(predicted_demand - current_stock, 0)
 
@@ -333,12 +259,11 @@ def insights():
             "Increase donor outreach",
             "Monitor inventory daily"
         ]
-        # 🤖 AI AUTOMATED EMERGENCY NOTIFICATION & SMS:
+        # 🤖 AI AUTOMATED EMERGENCY NOTIFICATION:
         add_notification(
             title=f"EMERGENCY CRITICAL: {blood_type} shortage of {shortage} units detected! Immediate donor drive required.",
             category="EMERGENCY SHORTAGE",
-            notif_type="critical",
-            phone_number=phone_number
+            notif_type="critical"
         )
 
     elif risk == "MEDIUM":
@@ -348,12 +273,11 @@ def insights():
             "Prepare blood collection campaign",
             "Review inventory every 24 hours"
         ]
-        # 🤖 AI AUTOMATED WARNING NOTIFICATION & SMS:
+        # 🤖 AI AUTOMATED WARNING NOTIFICATION:
         add_notification(
             title=f"INVENTORY WARNING: Potential {blood_type} deficit of {shortage} units predicted.",
             category="INVENTORY ALERT",
-            notif_type="warning",
-            phone_number=phone_number
+            notif_type="warning"
         )
 
     else:
